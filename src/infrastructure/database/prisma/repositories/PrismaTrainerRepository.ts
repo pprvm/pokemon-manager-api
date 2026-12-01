@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import type { Trainer, TrainerProps } from '@domain/entities/Trainer';
 import type { ITrainerRepository } from '@domain/repositories/ITrainerRepository';
+import type { Role } from '@domain/value-objects/Role';
 
 export class PrismaTrainerRepository implements ITrainerRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -16,5 +17,9 @@ export class PrismaTrainerRepository implements ITrainerRepository {
 
   findByEmail(email: string): Promise<Trainer | null> {
     return this.prisma.trainer.findUnique({ where: { email } });
+  }
+
+  updateRole(id: string, role: Role): Promise<Trainer> {
+    return this.prisma.trainer.update({ where: { id }, data: { role } });
   }
 }
