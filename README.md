@@ -1,7 +1,18 @@
-# PokéManager API
+# 🎮 PokéManager API
+
+![CI](https://img.shields.io/github/actions/workflow/status/pprvm/pokemon-manager-api/ci.yml?branch=main&label=CI)
+![License](https://img.shields.io/badge/license-MIT-blue)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)
+![Node](https://img.shields.io/badge/node-%3E%3D20-green)
 
 API REST para gerenciar um catálogo de pokémons, treinadores e seus times.
 Trabalho da disciplina de Tópicos em Engenharia de Software (UFF - Rio das Ostras).
+
+🔗 **URL de produção:** https://SEU-APP.onrender.com
+📖 **Documentação Swagger:** https://SEU-APP.onrender.com/api/docs
+
+> O plano gratuito do Render "dorme" depois de um tempo sem acesso, então a primeira requisição
+> pode levar uns 50 segundos.
 
 ## Stack
 
@@ -13,6 +24,9 @@ Trabalho da disciplina de Tópicos em Engenharia de Software (UFF - Rio das Ostr
 - JWT (jsonwebtoken) + bcrypt (bcryptjs) para autenticação
 - Helmet, CORS e express-rate-limit
 - Swagger UI (OpenAPI 3.0)
+- Vitest + Supertest (testes unitários e E2E)
+- Docker (multi-stage) e Docker Compose
+- GitHub Actions (CI/CD), Render (API) e Neon (PostgreSQL)
 - ESLint + Prettier
 
 ## Estrutura
@@ -31,8 +45,11 @@ src/
 └── shared/          # AppError, base de todos os erros tratados
 prisma/
 ├── schema.prisma
-├── migrations/
-└── seed.ts
+└── migrations/
+tests/
+├── unit/            # casos de uso isolados, com repositórios in-memory
+├── e2e/             # rotas HTTP com Supertest contra um banco de teste
+└── support/         # fakes (PokéAPI, hasher) e factories
 ```
 
 O domínio e os casos de uso só conhecem as interfaces (`IPokemonRepository`, `ITrainerRepository`,
@@ -73,25 +90,76 @@ e `refresh_tokens` (sessões de login).
 
 No Swagger: faça `POST /auth/login`, copie o `accessToken`, clique em **Authorize** e cole o token.
 
-## Rodando localmente
+## 🚀 Como executar localmente
 
-Pré-requisitos: Node 20+ e Docker (ou um PostgreSQL rodando na máquina).
+### Com Docker (API + banco)
+
+Pré-requisito: Docker e Docker Compose.
+
+```bash
+# 1. Clone o repositório
+git clone https://github.com/pprvm/pokemon-manager-api.git
+cd pokemon-manager-api
+
+# 2. Configure as variáveis de ambiente
+cp .env.example .env
+
+# 3. Suba a API e o PostgreSQL
+docker compose up -d
+```
+
+O container da API aplica as migrations e roda o seed sozinho ao subir. A API fica em
+`http://localhost:3333` e o Swagger em `http://localhost:3333/api/docs`.
+
+Usuário ADMIN criado pelo seed: `admin@pokemanager.dev` / `Admin12345` (mude em produção).
+
+> Se você já tem um PostgreSQL instalado usando a porta 5432, coloque `DB_HOST_PORT=5433` no `.env`
+> (e `localhost:5433` no `DATABASE_URL`).
+
+### Sem Docker para a API (modo desenvolvimento)
 
 ```bash
 npm install
 cp .env.example .env
-
-# sobe o Postgres
-docker compose up -d
-
-# aplica as migrations e popula o catálogo + usuário ADMIN
-npm run db:deploy
-npm run db:seed
-
+docker compose up -d db     # só o banco
+npm run db:deploy           # migrations
+npm run db:seed             # catálogo + ADMIN
 npm run dev
 ```
 
-A API sobe em `http://localhost:3333` e a documentação fica em `http://localhost:3333/api/docs`.
+## 🧪 Testes
+
+```bash
+npm test              # unitários (não precisam de banco)
+npm run test:e2e      # E2E com Supertest (precisa do Postgres rodando)
+npm run test:coverage # unitários com relatório de cobertura
+```
+
+- **Unitários:** testam os casos de uso isolados, usando os repositórios in-memory
+  (`InMemoryTrainerRepository`, `InMemoryCaptureRepository`...) e uma PokéAPI falsa. Cobrem, por
+  exemplo, o limite de 6 pokémons, o hash de senha, a rotação do refresh token e as regras de RBAC.
+- **E2E:** sobem o app Express de verdade com Supertest e um banco PostgreSQL separado
+  (`pokemanager_test`, criado e migrado automaticamente). Testam register, login, refresh, catch,
+  listagem do time, soltar pokémon, RBAC, headers do Helmet e rate limit.
+
+## ⚙️ CI/CD
+
+O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda a cada push e pull request:
+
+1. **Qualidade:** ESLint, Prettier e typecheck.
+2. **Testes:** unitários com cobertura e E2E contra um PostgreSQL do próprio GitHub Actions.
+3. **Docker:** build da imagem de produção.
+4. **Deploy:** em push na `main`, se tudo passou, dispara o deploy hook do Render.
+
+## ☁️ Deploy
+
+- **API:** Render, usando o `Dockerfile` (blueprint em [`render.yaml`](render.yaml)).
+- **Banco:** PostgreSQL no Neon.
+- A cada deploy o container aplica as migrations pendentes e roda o seed (idempotente).
+
+A imagem Docker usa multi-stage build: um estágio compila o TypeScript e outro instala só as
+dependências de produção. A imagem final não tem código-fonte TS nem devDependencies e roda com o
+usuário `node` (não root).
 
 ## Endpoints
 
@@ -146,15 +214,23 @@ Erros de validação (Zod) voltam com `400` e a lista de campos em `details`.
 
 ## Scripts
 
-| Script               | O que faz                             |
-| -------------------- | ------------------------------------- |
-| `npm run dev`        | servidor em modo watch                |
-| `npm run build`      | gera o Prisma Client e compila        |
-| `npm start`          | roda a versão compilada               |
-| `npm run typecheck`  | checagem de tipos                     |
-| `npm run lint`       | ESLint                                |
-| `npm run format`     | formata o código com Prettier         |
-| `npm run db:migrate` | cria/aplica migrations (dev)          |
-| `npm run db:deploy`  | aplica as migrations existentes       |
-| `npm run db:seed`    | popula o catálogo com alguns pokémons |
-| `npm run db:studio`  | abre o Prisma Studio                  |
+| Script                  | O que faz                         |
+| ----------------------- | --------------------------------- |
+| `npm run dev`           | servidor em modo watch            |
+| `npm run build`         | gera o Prisma Client e compila    |
+| `npm start`             | roda a versão compilada           |
+| `npm test`              | testes unitários                  |
+| `npm run test:e2e`      | testes E2E (precisa do banco)     |
+| `npm run test:all`      | unitários + E2E                   |
+| `npm run test:coverage` | unitários com cobertura           |
+| `npm run typecheck`     | checagem de tipos                 |
+| `npm run lint`          | ESLint                            |
+| `npm run format`        | formata o código com Prettier     |
+| `npm run db:migrate`    | cria/aplica migrations (dev)      |
+| `npm run db:deploy`     | aplica as migrations existentes   |
+| `npm run db:seed`       | popula o catálogo + usuário ADMIN |
+| `npm run db:studio`     | abre o Prisma Studio              |
+
+## 📄 Licença
+
+MIT. Veja o arquivo [LICENSE](LICENSE).
