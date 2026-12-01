@@ -1,8 +1,16 @@
 import { z } from 'zod';
+import { ROLES } from '@domain/value-objects/Role';
+import { registerSchema } from './auth.schemas';
 
-export const createTrainerSchema = z.strictObject({
-  name: z.string().trim().min(2, 'O nome precisa ter pelo menos 2 caracteres').max(80),
-  email: z.email('E-mail inválido').max(120),
+const roleSchema = z.enum(ROLES, { error: `role deve ser um de: ${ROLES.join(', ')}` });
+
+/** cadastro feito por um ADMIN: igual ao registro, mas pode escolher o papel */
+export const createTrainerSchema = registerSchema.extend({
+  role: roleSchema.optional(),
+});
+
+export const changeRoleSchema = z.strictObject({
+  role: roleSchema,
 });
 
 export const capturePokemonSchema = z.strictObject({
