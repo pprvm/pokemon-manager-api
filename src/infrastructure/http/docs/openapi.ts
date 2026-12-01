@@ -1,4 +1,5 @@
 import { POKEMON_TYPES } from '@domain/value-objects/PokemonType';
+import { authErrors, authPaths, authSchemas, bearer } from './auth.paths';
 
 const errorResponse = (description: string) => ({
   description,
@@ -23,16 +24,20 @@ export const openApiDocument = {
   openapi: '3.0.3',
   info: {
     title: 'PokéManager API',
-    version: '0.2.0',
+    version: '0.3.0',
     description:
       'API para gerenciar o catálogo de pokémons, treinadores e seus times. ' +
-      'Projeto da disciplina de Projeto de Banco de Dados - UFF.',
+      'Projeto da disciplina de Tópicos em Engenharia de Software - UFF.\n\n' +
+      'Rotas com cadeado exigem login: faça POST /auth/login, copie o accessToken ' +
+      'e cole no botão Authorize.',
   },
   servers: [{ url: '/api/v1' }],
   tags: [
     { name: 'Pokémons', description: 'Catálogo local de espécies' },
     { name: 'Pokédex', description: 'Consulta na PokéAPI oficial' },
     { name: 'Treinadores', description: 'Treinadores, capturas e times' },
+    { name: 'Autenticação', description: 'Registro, login e sessão (JWT)' },
+    { name: 'Meu time', description: 'Rotas do treinador logado' },
   ],
   paths: {
     '/pokemons': {
@@ -68,7 +73,8 @@ export const openApiDocument = {
       },
       post: {
         tags: ['Pokémons'],
-        summary: 'Cadastra um pokémon manualmente',
+        summary: 'Cadastra um pokémon manualmente (GYM_LEADER ou ADMIN)',
+        security: bearer,
         requestBody: {
           required: true,
           content: {
@@ -80,6 +86,8 @@ export const openApiDocument = {
             description: 'Criado',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/Pokemon' } } },
           },
+          ...authErrors,
+          403: errorResponse('Papel sem permissão'),
           409: errorResponse('Nome ou número da pokédex já cadastrado'),
           422: errorResponse('Dados inválidos'),
         },
@@ -100,7 +108,8 @@ export const openApiDocument = {
       },
       put: {
         tags: ['Pokémons'],
-        summary: 'Atualiza os dados de um pokémon',
+        summary: 'Atualiza os dados de um pokémon (GYM_LEADER ou ADMIN)',
+        security: bearer,
         description: 'Aceita atualização parcial: só os campos enviados são alterados.',
         requestBody: {
           required: true,
@@ -114,14 +123,22 @@ export const openApiDocument = {
             content: { 'application/json': { schema: { $ref: '#/components/schemas/Pokemon' } } },
           },
           404: errorResponse('Não encontrado'),
+          ...authErrors,
+          403: errorResponse('Papel sem permissão'),
           409: errorResponse('Conflito de nome/número'),
           422: errorResponse('Dados inválidos'),
         },
       },
       delete: {
         tags: ['Pokémons'],
-        summary: 'Remove um pokémon do catálogo',
-        responses: { 204: { description: 'Removido' }, 404: errorResponse('Não encontrado') },
+        summary: 'Remove um pokémon do catálogo (GYM_LEADER ou ADMIN)',
+        security: bearer,
+        responses: {
+          204: { description: 'Removido' },
+          ...authErrors,
+          403: errorResponse('Papel sem permissão'),
+          404: errorResponse('Não encontrado'),
+        },
       },
     },
     '/pokedex/search': {
@@ -152,11 +169,15 @@ export const openApiDocument = {
     '/trainers': {
       post: {
         tags: ['Treinadores'],
-        summary: 'Cadastra um treinador',
+        summary: 'Cadastra um treinador escolhendo o papel (somente ADMIN)',
+        description: 'Para cadastro público use POST /auth/register.',
+        security: bearer,
         requestBody: {
           required: true,
           content: {
-            'application/json': { schema: { $ref: '#/components/schemas/TrainerInput' } },
+            'application/json': {
+              schema: { $ref: '#/components/schemas/AdminCreateTrainerInput' },
+            },
           },
         },
         responses: {
@@ -165,6 +186,8 @@ export const openApiDocument = {
             content: { 'application/json': { schema: { $ref: '#/components/schemas/Trainer' } } },
           },
           400: errorResponse('Dados inválidos'),
+          ...authErrors,
+          403: errorResponse('Apenas ADMIN'),
           409: errorResponse('E-mail já cadastrado'),
         },
       },
@@ -176,7 +199,8 @@ export const openApiDocument = {
         summary: 'Captura um pokémon para o treinador',
         description:
           'Busca os dados oficiais na PokéAPI e salva a captura no time do treinador. ' +
-          'O time tem no máximo 6 pokémons.',
+          'O time tem no máximo 6 pokémons. Só o próprio treinador (ou um ADMIN) pode capturar.',
+        security: bearer,
         requestBody: {
           required: true,
           content: {
@@ -189,6 +213,8 @@ export const openApiDocument = {
             content: { 'application/json': { schema: { $ref: '#/components/schemas/Capture' } } },
           },
           400: errorResponse('Dados inválidos'),
+          ...authErrors,
+          403: errorResponse('Tentou capturar para outro treinador'),
           404: errorResponse('Treinador não encontrado ou pokémon inexistente na Pokédex'),
           422: errorResponse('Time completo (6 pokémons)'),
           503: errorResponse('PokéAPI indisponível'),
@@ -209,9 +235,40 @@ export const openApiDocument = {
         },
       },
     },
+    '/trainers/{id}/role': {
+      parameters: [
+        { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+      ],
+      patch: {
+        tags: ['Treinadores'],
+        summary: 'Altera o perfil de acesso (RBAC: GYM_LEADER ou ADMIN)',
+        description:
+          'Ninguém altera o próprio papel, e só ADMIN pode conceder ou remover o papel ADMIN.',
+        security: bearer,
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/RoleInput' } } },
+        },
+        responses: {
+          200: {
+            description: 'Papel atualizado',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/Trainer' } } },
+          },
+          400: errorResponse('Papel inválido'),
+          ...authErrors,
+          403: errorResponse('Sem permissão para essa alteração'),
+          404: errorResponse('Treinador não encontrado'),
+        },
+      },
+    },
+    ...authPaths,
   },
   components: {
+    securitySchemes: {
+      bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+    },
     schemas: {
+      ...authSchemas,
       BaseStats: {
         type: 'object',
         required: ['hp', 'attack', 'defense', 'specialAttack', 'specialDefense', 'speed'],
@@ -288,20 +345,13 @@ export const openApiDocument = {
           { type: 'object', properties: { total: { type: 'integer', example: 320 } } },
         ],
       },
-      TrainerInput: {
-        type: 'object',
-        required: ['name', 'email'],
-        properties: {
-          name: { type: 'string', example: 'Ash Ketchum' },
-          email: { type: 'string', format: 'email', example: 'ash@pallet.com' },
-        },
-      },
       Trainer: {
         type: 'object',
         properties: {
           id: { type: 'string', format: 'uuid' },
           name: { type: 'string' },
           email: { type: 'string' },
+          role: { $ref: '#/components/schemas/Role' },
           createdAt: { type: 'string', format: 'date-time' },
           updatedAt: { type: 'string', format: 'date-time' },
         },
