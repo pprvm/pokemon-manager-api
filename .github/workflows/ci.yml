@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# se chegar um push novo na mesma branch, cancela a execução antiga
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, formatação e typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+
+  test:
+    name: Testes unitários e E2E
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pokemanager
+          POSTGRES_PASSWORD: pokemanager
+          POSTGRES_DB: pokemanager
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pokemanager"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # os testes E2E usam o banco pokemanager_test, criado automaticamente no global-setup
+      DATABASE_URL: postgresql://pokemanager:pokemanager@localhost:5432/pokemanager?schema=public
+      JWT_ACCESS_SECRET: segredo-usado-so-no-ci-com-mais-de-32-caracteres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Testes unitários (com cobertura)
+        run: npm run test:coverage
+      - name: Testes E2E
+        run: npm run test:e2e
+
+  docker:
+    name: Build da imagem Docker
+    runs-on: ubuntu-latest
+    needs: [quality, test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: pokemanager-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy no Render
+    runs-on: ubuntu-latest
+    needs: [docker]
+    # só faz deploy em push na main, depois de lint, testes e build passarem
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Dispara o deploy hook do Render
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "Secret RENDER_DEPLOY_HOOK_URL não configurado, deploy ignorado."
+            exit 0
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+          echo "Deploy disparado no Render."
