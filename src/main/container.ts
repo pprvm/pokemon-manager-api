@@ -29,21 +29,27 @@ import { createRateLimiters } from '@infra/http/middlewares/rateLimit';
 import { BcryptPasswordHasher } from '@infra/providers/BcryptPasswordHasher';
 import { JwtTokenService } from '@infra/providers/JwtTokenService';
 import { PokeApiGateway } from '@infra/providers/PokeApiGateway';
+import type { IPokeApiGateway } from '@domain/gateways/IPokeApiGateway';
 import type { Env } from './config/env';
+
+/** Permite trocar dependências externas nos testes E2E (ex: PokéAPI falsa). */
+export interface ContainerOverrides {
+  pokeApi?: IPokeApiGateway;
+}
 
 /**
  * Composition root: único lugar que conhece as implementações concretas.
  * Na entrega 1 o catálogo usava o InMemoryPokemonRepository; trocar para o
  * Prisma foi só mudar a linha do repositório, sem mexer em domínio ou casos de uso.
  */
-export function buildContainer(config: Env) {
+export function buildContainer(config: Env, overrides: ContainerOverrides = {}) {
   const prisma = createPrismaClient(config.databaseUrl);
 
   const pokemonRepository = new PrismaPokemonRepository(prisma);
   const trainerRepository = new PrismaTrainerRepository(prisma);
   const captureRepository = new PrismaCaptureRepository(prisma);
   const refreshTokenRepository = new PrismaRefreshTokenRepository(prisma);
-  const pokeApi = new PokeApiGateway(config.pokeApiBaseUrl);
+  const pokeApi = overrides.pokeApi ?? new PokeApiGateway(config.pokeApiBaseUrl);
 
   const passwordHasher = new BcryptPasswordHasher(config.bcryptRounds);
   const tokenService = new JwtTokenService(config.jwt.accessSecret, config.jwt.accessTokenTtl);
