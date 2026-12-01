@@ -11,3 +11,9 @@ export class EmailAlreadyInUseError extends AppError {
     super(`O e-mail ${email} já está em uso`, 409, 'EMAIL_ALREADY_IN_USE');
   }
 }
+
+export class CannotChangeOwnRoleError extends AppError {
+  constructor() {
+    super('Não é possível alterar o próprio perfil de acesso', 403, 'CANNOT_CHANGE_OWN_ROLE');
+  }
+}
