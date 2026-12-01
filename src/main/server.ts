@@ -2,7 +2,7 @@ import { env } from './config/env';
 import { createApp } from './app';
 import { buildContainer } from './container';
 
-const container = buildContainer();
+const container = buildContainer(env);
 const app = createApp(container);
 
 const server = app.listen(env.port, () => {
