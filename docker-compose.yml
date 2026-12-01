@@ -1,3 +1,5 @@
+# Sobe a API + PostgreSQL com: docker compose up -d
+# As variáveis vêm do .env (copie do .env.example). Todas têm valor padrão para desenvolvimento.
 services:
   db:
     image: postgres:16-alpine
@@ -8,7 +10,8 @@ services:
       POSTGRES_PASSWORD: pokemanager
       POSTGRES_DB: pokemanager
     ports:
-      - '5432:5432'
+      # se já tiver um Postgres instalado na máquina usando a 5432, mude DB_HOST_PORT no .env
+      - '${DB_HOST_PORT:-5432}:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -16,6 +19,28 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  api:
+    build: .
+    container_name: pokemanager-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3333
+      # dentro da rede do compose o banco é o host "db", sempre na porta 5432
+      DATABASE_URL: postgresql://pokemanager:pokemanager@db:5432/pokemanager?schema=public
+      POKEAPI_BASE_URL: ${POKEAPI_BASE_URL:-https://pokeapi.co/api/v2}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-segredo-so-para-desenvolvimento-troque-em-producao}
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-7}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@pokemanager.dev}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin12345}
+    ports:
+      - '${API_HOST_PORT:-3333}:3333'
 
 volumes:
   pgdata:
