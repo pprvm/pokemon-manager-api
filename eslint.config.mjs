@@ -4,7 +4,7 @@ import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'coverage', 'eslint.config.mjs'] },
+  { ignores: ['dist', 'node_modules', 'coverage', 'eslint.config.mjs', 'vitest.config.mts'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
@@ -22,6 +22,15 @@ export default tseslint.config(
       '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: false }],
       'no-console': ['warn', { allow: ['info', 'warn', 'error'] }],
       eqeqeq: ['error', 'always'],
+    },
+  },
+  {
+    // nos testes E2E o res.body do Supertest é any; checar campo a campo não acrescenta nada
+    files: ['tests/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-call': 'off',
     },
   },
   prettier,
