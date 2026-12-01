@@ -1,12 +1,20 @@
 import 'dotenv/config';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-import { initialPokemons } from '../src/infrastructure/database/in-memory/seed';
+import { initialPokemons } from '@infra/database/in-memory/seed';
+import { createPrismaClient } from './client';
 
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
-});
+/**
+ * Popula o catálogo e cria o ADMIN inicial. É idempotente (upsert), então pode
+ * rodar toda vez que o container sobe sem duplicar nada.
+ * Dev: npm run db:seed | Produção: node dist/infrastructure/database/prisma/seed.js
+ */
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  console.error('DATABASE_URL não definida');
+  process.exit(1);
+}
+
+const prisma = createPrismaClient(databaseUrl);
 
 async function seedCatalog() {
   for (const { baseStats, ...pokemon } of initialPokemons) {
