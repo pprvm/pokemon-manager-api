@@ -52,15 +52,41 @@ model Pokemon {
   @@map("pokemons")
 }
 
+enum TrainerRole {
+  TRAINER
+  GYM_LEADER
+  ADMIN
+
+  @@map("trainer_role")
+}
+
 model Trainer {
-  id        String    @id @default(uuid()) @db.Uuid
-  name      String    @db.VarChar(80)
-  email     String    @unique @db.VarChar(120)
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
-  captures  Capture[]
+  id            String         @id @default(uuid()) @db.Uuid
+  name          String         @db.VarChar(80)
+  email         String         @unique @db.VarChar(120)
+  passwordHash  String         @map("password_hash")
+  role          TrainerRole    @default(TRAINER)
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  captures      Capture[]
+  refreshTokens RefreshToken[]
 
   @@map("trainers")
+}
+
+/// Sessões de refresh. Guarda só o hash SHA-256 do token, nunca o token puro.
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  trainerId String    @map("trainer_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  trainer Trainer @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+
+  @@index([trainerId])
+  @@map("refresh_tokens")
 }
 
 /// Pokémon capturado por um treinador. Os dados vêm da PokéAPI no momento da captura
