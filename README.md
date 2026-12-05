@@ -8,8 +8,8 @@
 API REST para gerenciar um catálogo de pokémons, treinadores e seus times.
 Trabalho da disciplina de Tópicos em Engenharia de Software (UFF - Rio das Ostras).
 
-🔗 **URL de produção:** https://SEU-APP.onrender.com
-📖 **Documentação Swagger:** https://SEU-APP.onrender.com/api/docs
+🔗 **URL de produção:** [https://SEU-APP.onrender.com](https://pokemanager-api-bky8.onrender.com)
+📖 **Documentação Swagger:** [https://SEU-APP.onrender.com/api/docs](https://pokemanager-api-bky8.onrender.com/api/docs/)
 
 > O plano gratuito do Render "dorme" depois de um tempo sem acesso, então a primeira requisição
 > pode levar uns 50 segundos.
